@@ -15,6 +15,17 @@ export class RevisionChangedError extends Error {
 }
 
 /**
+ * Raised when the server no longer has a catalog revision. Only a page reload
+ * mints a new one, so this is terminal: no retry and no stale fallback.
+ */
+export class RevisionExpiredError extends Error {
+	constructor( message = 'Catalog revision expired' ) {
+		super( message );
+		this.name = 'RevisionExpiredError';
+	}
+}
+
+/**
  * Create the runtime catalog boundary for site cache freshness and reads.
  *
  * Boot lifecycle: idle → booting → ready | failed; failed → booting on the next boot().
@@ -69,7 +80,8 @@ export function createAllSitesCatalog( { remote, store } ) {
 
 /**
  * Hydrate the snapshot, retrying once on a revision change and falling back
- * to whatever snapshot is already stored when the network fails.
+ * to whatever snapshot is already stored when the network fails. An expired
+ * revision is never masked by the stale fallback.
  */
 async function hydrate( manifest, remote, store ) {
 	let failure;
@@ -89,6 +101,10 @@ async function hydrate( manifest, remote, store ) {
 		} catch ( error ) {
 			failure = error;
 		}
+	}
+
+	if ( failure instanceof RevisionExpiredError ) {
+		throw failure;
 	}
 
 	const snapshot = await store.getSnapshotMeta();

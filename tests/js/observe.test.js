@@ -38,6 +38,16 @@ describe( 'observeMenuHeight', () => {
 	const overflow = () =>
 		ioCallback( [ { boundingClientRect: { bottom: 900 } } ] );
 
+	it( 'does nothing when IntersectionObserver is unavailable', () => {
+		delete window.IntersectionObserver;
+
+		expect(
+			observeMenuHeight(
+				document.getElementById( 'wp-admin-bar-my-sites-list' )
+			)
+		).toBeUndefined();
+	} );
+
 	it( 'caps the menu height when it overflows on desktop', () => {
 		observeMenuHeight(
 			document.getElementById( 'wp-admin-bar-my-sites-list' )

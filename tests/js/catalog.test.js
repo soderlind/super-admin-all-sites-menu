@@ -1,4 +1,7 @@
-import { createAllSitesCatalog } from '../../src/modules/catalog';
+import {
+	createAllSitesCatalog,
+	RevisionExpiredError,
+} from '../../src/modules/catalog';
 
 function createStoreMock( { revision = null, items = [] } = {} ) {
 	let snapshotRevision = revision;
@@ -112,6 +115,25 @@ describe( 'createAllSitesCatalog', () => {
 		} );
 		expect( store.replaceSnapshot ).not.toHaveBeenCalled();
 		expect( await catalog.list() ).toEqual( [ { id: 'blog-old' } ] );
+	} );
+
+	it( 'does not mask an expired revision with the stale snapshot', async () => {
+		const store = createStoreMock( {
+			revision: 'stale',
+			items: [ { id: 'blog-old' } ],
+		} );
+		const remote = {
+			fetchPage: jest
+				.fn()
+				.mockRejectedValue( new RevisionExpiredError() ),
+		};
+
+		const catalog = createAllSitesCatalog( { remote, store } );
+
+		await expect(
+			catalog.boot( { revision: 'fresh', pageSize: 100 } )
+		).rejects.toBeInstanceOf( RevisionExpiredError );
+		expect( catalog.getState().status ).toBe( 'failed' );
 	} );
 
 	it( 'rejects and allows a later retry when nothing is cached', async () => {

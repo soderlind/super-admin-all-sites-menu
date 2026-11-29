@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file.
 - A failed refresh keeps the previous cached snapshot instead of leaving the menu empty
 - Hydration retries once when the catalog revision changes mid-load
 - Revisions are unique even when invalidated and re-minted within the same second
-- REST requests no longer mint a new revision; a missing revision returns `409 all_sites_menu_revision_expired`, and the menu shows "reload the page" instead of retrying
+- REST requests no longer mint a new revision; a missing revision returns `409 all_sites_menu_revision_expired`, and the menu shows "reload the page" instead of retrying or serving a stale snapshot
 - Only one site submenu is open at a time, and a mouse-clicked item closes when the pointer leaves
 - The search filter is re-applied to sites loaded after typing
 - Keyboard: Tab is no longer trapped; submenus open on focus, close on blur or Escape, and expose `aria-expanded`

@@ -37,7 +37,7 @@ export function observeContainer( observedContainer, callback ) {
  * @returns {IntersectionObserver|undefined} Configured observer or undefined if setup fails
  */
 export function observeMenuHeight( observedWrapper ) {
-	if ( ! observedWrapper ) return;
+	if ( ! observedWrapper || ! ( 'IntersectionObserver' in window ) ) return;
 
 	const MEDIA_QUERY = '(min-width: 783px)';
 	const THRESHOLD_STEPS = Array.from( { length: 11 }, ( _, i ) => i / 10 );

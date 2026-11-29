@@ -66,7 +66,8 @@ describe( 'createLoadMore', () => {
 
 		intersect();
 		await flush();
-		expect( controller.getState() ).toBe( 'waiting' );
+		expect( controller.getState() ).toBe( 'cooldown' );
+		expect( observerMock.unobserve ).toHaveBeenCalled();
 		expect( render ).not.toHaveBeenCalled();
 		expect( schedule ).toHaveBeenLastCalledWith(
 			expect.any( Function ),
@@ -76,7 +77,6 @@ describe( 'createLoadMore', () => {
 		// The scheduled retry re-observes, which reports the current intersection.
 		schedule.mock.calls[ 0 ][ 0 ]();
 		await flush();
-		expect( observerMock.unobserve ).toHaveBeenCalled();
 		expect( schedule ).toHaveBeenLastCalledWith(
 			expect.any( Function ),
 			2000
@@ -84,6 +84,32 @@ describe( 'createLoadMore', () => {
 
 		schedule.mock.calls[ 1 ][ 0 ]();
 		await flush();
+		expect( controller.getState() ).toBe( 'rendered' );
+		expect( console ).toHaveWarned();
+	} );
+
+	it( 'ignores visibility changes during the cooldown', async () => {
+		const load = jest
+			.fn()
+			.mockRejectedValueOnce( new Error( 'offline' ) )
+			.mockResolvedValueOnce( [] );
+		const { controller, schedule, intersect } = setup( { load } );
+
+		intersect();
+		await flush();
+		// Closing and reopening the menu before the backoff expires.
+		intersect();
+		intersect();
+		await flush();
+
+		expect( load ).toHaveBeenCalledTimes( 1 );
+		expect( schedule ).toHaveBeenCalledTimes( 1 );
+		expect( controller.getState() ).toBe( 'cooldown' );
+
+		schedule.mock.calls[ 0 ][ 0 ]();
+		schedule.mock.calls[ 0 ][ 0 ]();
+		await flush();
+		expect( load ).toHaveBeenCalledTimes( 2 );
 		expect( controller.getState() ).toBe( 'rendered' );
 		expect( console ).toHaveWarned();
 	} );

@@ -178,8 +178,8 @@ Each runtime piece is a small explicit state machine:
 | Piece | States | Notes |
 | --- | --- | --- |
 | `CatalogRevision` (PHP) | absent → minted → absent | Only page renders mint. A REST request without a revision returns `409 all_sites_menu_revision_expired`. |
-| Catalog boot (`catalog.js`) | idle → booting → ready \| failed | Keeps the old snapshot until the new one is complete, retries once if the revision changes mid-hydration, and falls back to the stale snapshot when the network fails. |
-| Load more (`load-more.js`) | waiting → loading → rendered / failed | Transient failures retry silently with capped exponential backoff while the menu is open; an expired revision (409) is terminal and asks for a reload. |
+| Catalog boot (`catalog.js`) | idle → booting → ready \| failed | Keeps the old snapshot until the new one is complete, retries once if the revision changes mid-hydration, and falls back to the stale snapshot when the network fails (never for an expired revision). |
+| Load more (`load-more.js`) | waiting → loading → rendered / cooldown / failed | Transient failures enter a cooldown (trigger unobserved) and retry silently with capped exponential backoff while the menu is open; an expired revision (409) is terminal and asks for a reload. |
 | Submenu (`refresh.js`) | closed ↔ open (one at a time) | Opens on hover or focus, closes on leave (unless keyboard-focused), blur or <kbd>Esc</kbd>; keeps `aria-expanded` in sync. |
 | Search (`search.js`) | all ↔ filtered | The active filter is re-applied when new sites are inserted. |
 

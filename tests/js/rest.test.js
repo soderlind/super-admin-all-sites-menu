@@ -92,7 +92,7 @@ describe( 'fetchSitesPage', () => {
 		);
 	} );
 
-	it( 'rethrows REST errors such as an expired revision', async () => {
+	it( 'maps an expired revision to RevisionExpiredError', async () => {
 		apiFetchMock.mockRejectedValueOnce( {
 			code: 'all_sites_menu_revision_expired',
 			message: 'The sites catalog changed.',
@@ -100,8 +100,16 @@ describe( 'fetchSitesPage', () => {
 		} );
 
 		await expect( fetchSitesPage() ).rejects.toMatchObject( {
-			code: 'all_sites_menu_revision_expired',
+			name: 'RevisionExpiredError',
+			message: 'The sites catalog changed.',
 		} );
+	} );
+
+	it( 'rethrows other REST errors', async () => {
+		const error = { code: 'rest_forbidden', message: 'Nope' };
+		apiFetchMock.mockRejectedValueOnce( error );
+
+		await expect( fetchSitesPage() ).rejects.toBe( error );
 		expect( console ).toHaveErrored();
 	} );
 } );

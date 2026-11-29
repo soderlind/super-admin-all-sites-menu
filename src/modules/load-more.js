@@ -3,10 +3,11 @@ import { observeContainer } from './observe.js';
 /**
  * Lazily load and render the site list when the trigger element becomes visible.
  *
- * States: waiting → loading → rendered; loading → waiting on a transient
- * failure, loading → failed (terminal) when `isFatal(error)` is true.
- * Transient failures retry silently with capped exponential backoff by
- * re-observing the trigger, so a retry only fires while the menu is open.
+ * States: waiting → loading → rendered | cooldown | failed.
+ *   cooldown: a transient failure; the trigger is unobserved until the backoff
+ *             timer fires, then it is re-observed (cooldown → waiting), so a
+ *             retry only fires while the menu is open and never overlaps.
+ *   failed:   terminal, when `isFatal(error)` is true.
  *
  * @param {Object}   options
  * @param {HTMLElement} options.element Trigger element ("Loading..")
@@ -18,7 +19,7 @@ import { observeContainer } from './observe.js';
  * @param {Function} [options.schedule] Timer, defaults to setTimeout
  * @param {number}   [options.baseDelayMs] First retry delay
  * @param {number}   [options.maxDelayMs] Retry delay cap
- * @returns {{getState: () => 'waiting'|'loading'|'rendered'|'failed'}}
+ * @returns {{getState: () => 'waiting'|'loading'|'cooldown'|'rendered'|'failed'}}
  */
 export function createLoadMore( {
 	element,
@@ -54,7 +55,8 @@ export function createLoadMore( {
 				onFatal( error );
 				return;
 			}
-			state = 'waiting';
+			state = 'cooldown';
+			observer?.unobserve( element );
 			const delay = Math.min( baseDelayMs * 2 ** failures, maxDelayMs );
 			failures++;
 			console.warn( 'All Sites menu: load failed, retrying', error );
@@ -65,12 +67,15 @@ export function createLoadMore( {
 	const observer = observe( element, trigger );
 
 	function retry() {
+		if ( state !== 'cooldown' ) {
+			return;
+		}
+		state = 'waiting';
 		if ( ! observer ) {
 			trigger();
 			return;
 		}
 		// Re-observing makes IntersectionObserver report the current state again.
-		observer.unobserve( element );
 		observer.observe( element );
 	}
 

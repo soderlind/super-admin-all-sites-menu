@@ -10,6 +10,7 @@ import { addSearch } from './modules/search.js';
 import {
 	createAllSitesCatalog,
 	createDexieSnapshotStore,
+	RevisionExpiredError,
 } from './modules/catalog.js';
 import { createRemoteCatalogPort } from './modules/rest.js';
 import { observeMenuHeight } from './modules/observe.js';
@@ -84,8 +85,7 @@ function init() {
 			elements.load.insertAdjacentHTML( 'beforebegin', html );
 			refreshAdminbar();
 		},
-		// The server never mints a revision over REST; only a page reload fixes this.
-		isFatal: ( error ) => error?.code === 'all_sites_menu_revision_expired',
+		isFatal: ( error ) => error instanceof RevisionExpiredError,
 		onFatal: ( error ) => {
 			const label =
 				elements.load.querySelector( '.ab-item' ) ?? elements.load;
