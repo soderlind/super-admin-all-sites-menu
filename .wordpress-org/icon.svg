@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Super Admin All Sites Menu icon</title>
+  <desc id="desc">A multisite network menu with search and local cache indicators.</desc>
+  <rect width="256" height="256" rx="44" fill="#ffffff"/>
+
+  <rect x="45" y="54" width="118" height="146" rx="24" fill="none" stroke="#0b0d12" stroke-width="15"/>
+  <path d="M73 88h58" stroke="#0b0d12" stroke-width="12" stroke-linecap="round"/>
+  <path d="M73 118h76" stroke="#356bff" stroke-width="12" stroke-linecap="round"/>
+  <path d="M73 148h54" stroke="#18c79a" stroke-width="12" stroke-linecap="round"/>
+
+  <circle cx="191" cy="77" r="15" fill="#356bff"/>
+  <circle cx="207" cy="125" r="15" fill="#18c79a"/>
+  <circle cx="191" cy="173" r="15" fill="#ffb020"/>
+  <path d="M176 77h-35" stroke="#0b0d12" stroke-width="10" stroke-linecap="round"/>
+  <path d="M192 125h-43" stroke="#0b0d12" stroke-width="10" stroke-linecap="round"/>
+  <path d="M176 173h-33" stroke="#0b0d12" stroke-width="10" stroke-linecap="round"/>
+
+  <circle cx="98" cy="189" r="24" fill="#ffffff" stroke="#0b0d12" stroke-width="10"/>
+  <path d="M116 207l25 25" stroke="#0b0d12" stroke-width="12" stroke-linecap="round"/>
+  <path d="M68 36h72" stroke="#ff4f6d" stroke-width="10" stroke-linecap="round"/>
+</svg>

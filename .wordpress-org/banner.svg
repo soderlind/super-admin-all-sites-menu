@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1544" height="500" viewBox="0 0 1544 500">
+<title>Super Admin All Sites Menu</title>
+<rect width="1544" height="500" fill="white"/>
+<g fill="#0b0d12" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="90" letter-spacing="-2">
+<text x="76" y="184">Super Admin</text>
+<text x="76" y="286">All Sites Menu</text>
+</g>
+<text x="80" y="362" fill="#5b6473" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="600">Fast, searchable WordPress Multisite menu</text>
+<g transform="translate(1080 38) scale(1.65)"><ns0:rect xmlns:ns0="http://www.w3.org/2000/svg" x="45" y="54" width="118" height="146" rx="24" fill="none" stroke="#0b0d12" stroke-width="15" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M73 88h58" stroke="#0b0d12" stroke-width="12" stroke-linecap="round" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M73 118h76" stroke="#356bff" stroke-width="12" stroke-linecap="round" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M73 148h54" stroke="#18c79a" stroke-width="12" stroke-linecap="round" />
+
+  <ns0:circle xmlns:ns0="http://www.w3.org/2000/svg" cx="191" cy="77" r="15" fill="#356bff" />
+  <ns0:circle xmlns:ns0="http://www.w3.org/2000/svg" cx="207" cy="125" r="15" fill="#18c79a" />
+  <ns0:circle xmlns:ns0="http://www.w3.org/2000/svg" cx="191" cy="173" r="15" fill="#ffb020" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M176 77h-35" stroke="#0b0d12" stroke-width="10" stroke-linecap="round" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M192 125h-43" stroke="#0b0d12" stroke-width="10" stroke-linecap="round" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M176 173h-33" stroke="#0b0d12" stroke-width="10" stroke-linecap="round" />
+
+  <ns0:circle xmlns:ns0="http://www.w3.org/2000/svg" cx="98" cy="189" r="24" fill="#ffffff" stroke="#0b0d12" stroke-width="10" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M116 207l25 25" stroke="#0b0d12" stroke-width="12" stroke-linecap="round" />
+  <ns0:path xmlns:ns0="http://www.w3.org/2000/svg" d="M68 36h72" stroke="#ff4f6d" stroke-width="10" stroke-linecap="round" />
+</g>
+</svg>
