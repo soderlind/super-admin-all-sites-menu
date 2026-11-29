@@ -1,7 +1,7 @@
 === Super Admin All Sites Menu ===
 Stable tag: 1.12.6
 Requires at least: 5.6  
-Tested up to: 7.1  
+Tested up to: 7.2  
 Requires PHP: 8.0  
 License: GPL v2 or later  
 Tags: superadmin, multisite, management  
