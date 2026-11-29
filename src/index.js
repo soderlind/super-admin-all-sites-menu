@@ -12,7 +12,8 @@ import {
 	createDexieSnapshotStore,
 } from './modules/catalog.js';
 import { createRemoteCatalogPort } from './modules/rest.js';
-import { observeContainer, observeMenuHeight } from './modules/observe.js';
+import { observeMenuHeight } from './modules/observe.js';
+import { createLoadMore } from './modules/load-more.js';
 import { refreshAdminbar } from './modules/refresh.js';
 import { siteMenu } from './modules/menu.js';
 
@@ -28,11 +29,8 @@ const SETTINGS = {
 /**
  * Initializes the all sites menu functionality
  * Handles setup of search, database, and observers
- *
- * @async
- * @throws {Error} When initialization fails
  */
-async function init() {
+function init() {
 	const $wpadminbar = document.getElementById( 'wpadminbar' );
 	if ( ! $wpadminbar ) return;
 
@@ -43,59 +41,57 @@ async function init() {
 
 	if ( ! elements.load || ! elements.menu ) return;
 
+	let catalog;
 	try {
-		const catalog = createAllSitesCatalog( {
+		catalog = createAllSitesCatalog( {
 			remote: createRemoteCatalogPort(),
 			store: createDexieSnapshotStore( {
 				dbName: SETTINGS.DB_NAME,
 				sitesTable: SETTINGS.TABLE_NAME,
 			} ),
 		} );
-
-		if ( pluginAllSitesMenu.displaySearch ) {
-			addSearch();
-		}
-
-		observeMenuHeight( elements.menu );
-		await catalog.boot( {
-			revision: pluginAllSitesMenu.revision,
-			pageSize: pluginAllSitesMenu.loadincrements,
-		} );
-		setupLoadMoreObserver( elements.load, catalog );
 	} catch ( error ) {
 		console.error( 'Initialization failed:', error );
+		return;
 	}
+
+	if ( pluginAllSitesMenu.displaySearch ) {
+		addSearch();
+	}
+
+	observeMenuHeight( elements.menu );
+
+	const manifest = {
+		revision: pluginAllSitesMenu.revision,
+		pageSize: pluginAllSitesMenu.loadincrements,
+	};
+	const orderBy =
+		pluginAllSitesMenu.orderBy === 'id'
+			? 'blog_id'
+			: pluginAllSitesMenu.orderBy;
+
+	// Warm the cache before the menu is opened; load-more awaits the same boot.
+	catalog.boot( manifest ).catch( () => {} );
+
+	createLoadMore( {
+		element: elements.load,
+		load: async () => {
+			await catalog.boot( manifest );
+			return catalog.list( orderBy );
+		},
+		render: ( sites ) => {
+			const html = sites.map( siteMenu ).join( '' );
+			elements.load.insertAdjacentHTML( 'beforebegin', html );
+			refreshAdminbar();
+		},
+		// The server never mints a revision over REST; only a page reload fixes this.
+		isFatal: ( error ) => error?.code === 'all_sites_menu_revision_expired',
+		onFatal: ( error ) => {
+			const label =
+				elements.load.querySelector( '.ab-item' ) ?? elements.load;
+			label.textContent = error.message;
+		},
+	} );
 }
 
 document.addEventListener( 'DOMContentLoaded', init );
-
-/**
- * Configures the intersection observer for loading more sites
- *
- * @param {HTMLElement} loadElement - The load more trigger element
- * @param {{list: (orderBy?: string) => Promise<Array>}} catalog - Catalog boundary containing sites
- * @returns {IntersectionObserver} The configured observer
- */
-function setupLoadMoreObserver( loadElement, catalog ) {
-	let loaded = false;
-	const observedLoadMore = observeContainer( loadElement, async () => {
-		if ( loaded ) {
-			return;
-		}
-		loaded = true;
-
-		const orderBy =
-			pluginAllSitesMenu.orderBy === 'id'
-				? 'blog_id'
-				: pluginAllSitesMenu.orderBy;
-		const sites = await catalog.list( orderBy );
-		const sitesMenu = sites.reduce( ( acc, site ) => {
-			return acc + siteMenu( site );
-		}, '' );
-		loadElement.insertAdjacentHTML( 'beforeBegin', sitesMenu );
-		refreshAdminbar();
-
-		loadElement.style.display = 'none';
-		observedLoadMore.unobserve( loadElement );
-	} );
-}

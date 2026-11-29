@@ -29,9 +29,7 @@ function buildDOM( sites ) {
 
 function getMenuItems() {
 	return Array.from(
-		document.querySelectorAll(
-			'#wp-admin-bar-my-sites-list > .menupop'
-		)
+		document.querySelectorAll( '#wp-admin-bar-my-sites-list > .menupop' )
 	);
 }
 
@@ -130,5 +128,25 @@ describe( 'addSearch – empty search resets', () => {
 		getMenuItems().forEach( ( item ) => {
 			expect( item.style.display ).toBe( '' );
 		} );
+	} );
+} );
+
+describe( 'addSearch – reindexing', () => {
+	test( 'applies the active filter to sites loaded after typing', async () => {
+		fireInput( 'gamma' );
+		jest.advanceTimersByTime( 200 );
+
+		document
+			.querySelector( '#wp-admin-bar-my-sites-list' )
+			.insertAdjacentHTML(
+				'beforeend',
+				'<li class="menupop" data-url="https://delta.example.com/"><a class="ab-item" href="#">Delta</a></li>'
+			);
+		// MutationObserver callbacks run as microtasks.
+		await Promise.resolve();
+
+		const items = getMenuItems();
+		expect( items[ 3 ].style.display ).toBe( 'none' );
+		expect( items[ 2 ].style.display ).toBe( '' );
 	} );
 } );

@@ -42,22 +42,48 @@ export function observeMenuHeight( observedWrapper ) {
 	const MEDIA_QUERY = '(min-width: 783px)';
 	const THRESHOLD_STEPS = Array.from( { length: 11 }, ( _, i ) => i / 10 );
 
-	const updateMenuHeight = ( entry ) => {
-		const mediaQuery = window.matchMedia( MEDIA_QUERY );
-		if ( ! mediaQuery.matches ) return;
+	const mediaQuery = window.matchMedia( MEDIA_QUERY );
 
+	const getParts = () => {
 		const wrapper = document.querySelector(
 			'#wp-admin-bar-my-sites>.ab-sub-wrapper'
 		);
 		const list = wrapper?.querySelector( 'ul#wp-admin-bar-my-sites-list' );
-		if ( ! wrapper || ! list ) return;
-
-		const isBottomVisible =
-			entry.boundingClientRect.bottom < window.innerHeight;
-
-		wrapper.style.height = isBottomVisible ? '' : 'calc(100vh - 32px)';
-		list.style.paddingBottom = isBottomVisible ? '0' : '32px';
+		return wrapper && list ? { wrapper, list } : null;
 	};
+
+	// Two states: fits (no inline styles) or overflowing (capped to viewport).
+	const setOverflowing = ( overflowing ) => {
+		const parts = getParts();
+		if ( ! parts ) return;
+
+		parts.wrapper.style.height = overflowing ? 'calc(100vh - 32px)' : '';
+		parts.list.style.paddingBottom = overflowing ? '32px' : '0';
+	};
+
+	const reset = () => {
+		const parts = getParts();
+		if ( ! parts ) return;
+
+		parts.wrapper.style.height = '';
+		parts.list.style.paddingBottom = '';
+	};
+
+	const updateMenuHeight = ( entry ) => {
+		// Below desktop width WP core styles the menu; drop our inline overrides.
+		if ( ! mediaQuery.matches ) {
+			reset();
+			return;
+		}
+
+		setOverflowing( entry.boundingClientRect.bottom >= window.innerHeight );
+	};
+
+	mediaQuery.addEventListener?.( 'change', ( e ) => {
+		if ( ! e.matches ) {
+			reset();
+		}
+	} );
 
 	const observer = new IntersectionObserver(
 		( entries ) => entries.forEach( updateMenuHeight ),

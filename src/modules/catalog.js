@@ -1,39 +1,106 @@
 import { Dexie } from 'dexie';
 
 /**
+ * Raised when the server reports a newer revision mid-hydration.
+ */
+export class RevisionChangedError extends Error {
+	/**
+	 * @param {string} revision Revision reported by the server
+	 */
+	constructor( revision ) {
+		super( 'Catalog revision changed during hydration' );
+		this.name = 'RevisionChangedError';
+		this.revision = revision;
+	}
+}
+
+/**
  * Create the runtime catalog boundary for site cache freshness and reads.
+ *
+ * Boot lifecycle: idle → booting → ready | failed; failed → booting on the next boot().
+ * Once ready, boot() resolves with the same result for the rest of the page.
  *
  * @param {Object} deps Catalog dependencies
  * @param {Object} deps.remote Remote adapter
  * @param {Object} deps.store Snapshot store adapter
- * @returns {{boot: (manifest: {revision: string, pageSize?: number}) => Promise<{revision: string, source: string, count: number}>, list: (orderBy?: string) => Promise<Array>}}
+ * @returns {{boot: (manifest: {revision: string, pageSize?: number}) => Promise<{revision: string, source: 'cache'|'network'|'stale', count: number}>, list: (orderBy?: string) => Promise<Array>, getState: () => {status: string}}}
  */
 export function createAllSitesCatalog( { remote, store } ) {
-	let bootPromise;
+	let state = { status: 'idle' };
 
 	return {
-		async boot( manifest ) {
+		getState() {
+			return state;
+		},
+
+		boot( manifest ) {
 			if ( ! manifest?.revision ) {
-				throw new Error( 'Catalog boot requires a revision' );
+				return Promise.reject(
+					new Error( 'Catalog boot requires a revision' )
+				);
 			}
 
-			if ( ! bootPromise ) {
-				bootPromise = ensureFreshSnapshot(
-					manifest,
-					remote,
-					store
-				).finally( () => {
-					bootPromise = undefined;
-				} );
+			if ( state.status === 'ready' ) {
+				return Promise.resolve( state.result );
+			}
+			if ( state.status === 'booting' ) {
+				return state.promise;
 			}
 
-			return bootPromise;
+			const promise = hydrate( manifest, remote, store ).then(
+				( result ) => {
+					state = { status: 'ready', result };
+					return result;
+				},
+				( error ) => {
+					state = { status: 'failed', error };
+					throw error;
+				}
+			);
+			state = { status: 'booting', promise };
+			return promise;
 		},
 
 		list( orderBy = 'name' ) {
 			return store.readAll( orderBy );
 		},
 	};
+}
+
+/**
+ * Hydrate the snapshot, retrying once on a revision change and falling back
+ * to whatever snapshot is already stored when the network fails.
+ */
+async function hydrate( manifest, remote, store ) {
+	let failure;
+	try {
+		return await ensureFreshSnapshot( manifest, remote, store );
+	} catch ( error ) {
+		failure = error;
+	}
+
+	if ( failure instanceof RevisionChangedError ) {
+		try {
+			return await ensureFreshSnapshot(
+				{ ...manifest, revision: failure.revision },
+				remote,
+				store
+			);
+		} catch ( error ) {
+			failure = error;
+		}
+	}
+
+	const snapshot = await store.getSnapshotMeta();
+	if ( snapshot ) {
+		return {
+			revision: snapshot.revision,
+			source: 'stale',
+			count: snapshot.count,
+		};
+	}
+
+	throw failure;
 }
 
 async function ensureFreshSnapshot( manifest, remote, store ) {
@@ -46,8 +113,7 @@ async function ensureFreshSnapshot( manifest, remote, store ) {
 		};
 	}
 
-	await store.clear();
-
+	// The old snapshot stays readable until replaceSnapshot() swaps it atomically.
 	const items = await fetchSnapshot( manifest, remote );
 	await store.replaceSnapshot( {
 		revision: manifest.revision,
@@ -74,14 +140,12 @@ async function fetchSnapshot( manifest, remote ) {
 		} );
 
 		if ( page.revision !== manifest.revision ) {
-			throw new Error( 'Catalog revision changed during hydration' );
+			throw new RevisionChangedError( page.revision );
 		}
 
-		if ( page.items.length > 0 ) {
-			items.push( ...page.items );
-		}
+		items.push( ...page.items );
 
-		if ( page.done ) {
+		if ( page.done || page.items.length < pageSize ) {
 			return items;
 		}
 
@@ -95,7 +159,7 @@ async function fetchSnapshot( manifest, remote ) {
  * @param {Object} options Store configuration
  * @param {string} options.dbName Database name
  * @param {string} options.sitesTable Sites table name
- * @returns {{getSnapshotMeta: () => Promise<{revision: string, count: number}|null>, clear: () => Promise<void>, replaceSnapshot: (input: {revision: string, items: Array}) => Promise<void>, readAll: (orderBy?: string) => Promise<Array>}}
+ * @returns {{getSnapshotMeta: () => Promise<{revision: string, count: number}|null>, replaceSnapshot: (input: {revision: string, items: Array}) => Promise<void>, readAll: (orderBy?: string) => Promise<Array>}}
  */
 export function createDexieSnapshotStore( { dbName, sitesTable } ) {
 	const db = new Dexie( dbName );
@@ -127,13 +191,6 @@ export function createDexieSnapshotStore( { dbName, sitesTable } ) {
 				revision: meta.revision,
 				count: Number( meta.count ) || 0,
 			};
-		},
-
-		async clear() {
-			await db.transaction( 'rw', siteTable, metaTable, async () => {
-				await siteTable.clear();
-				await metaTable.delete( 'snapshot' );
-			} );
 		},
 
 		async replaceSnapshot( { revision, items } ) {

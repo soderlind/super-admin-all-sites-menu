@@ -1,12 +1,5 @@
 import apiFetch from '@wordpress/api-fetch';
 
-/**
- * Delay helper function
- * @param {number} ms Milliseconds to delay
- * @returns {Promise<void>}
- */
-const delay = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
-
 /** Track whether the nonce middleware has already been registered. */
 let nonceMiddlewareSet = false;
 
@@ -25,9 +18,16 @@ function ensureNonceMiddleware() {
 /**
  * Fetch a single page of sites from the REST endpoint.
  *
+ * The server answers `success` (a page of items) or `done` (no more items);
+ * `unobserve` is the pre-1.13 spelling of `done`. A missing server revision
+ * is a 409 WP_Error, which apiFetch surfaces as a rejection.
+ *
+ * Revision mismatches are reported, not thrown, so the catalog can retry
+ * against the newer revision.
+ *
  * @param {Object} options Request options
  * @param {number} options.offset Starting offset for the page
- * @param {string} [options.expectedRevision] Expected catalog revision
+ * @param {string} [options.expectedRevision] Revision to assume if the server omits one
  * @returns {Promise<{revision: string, items: Array, done: boolean}>}
  */
 export async function fetchSitesPage( { offset = 0, expectedRevision } = {} ) {
@@ -54,27 +54,18 @@ export async function fetchSitesPage( { offset = 0, expectedRevision } = {} ) {
 			? res.revision
 			: String( expectedRevision || pluginAllSitesMenu.revision || '' );
 
-	if ( expectedRevision && revision !== expectedRevision ) {
-		throw new Error( 'Catalog revision changed during hydration' );
+	switch ( res.response ) {
+		case 'success':
+			if ( ! Array.isArray( res.data ) ) {
+				throw new Error( 'Invalid response format' );
+			}
+			return { revision, items: res.data, done: res.data.length === 0 };
+		case 'done':
+		case 'unobserve':
+			return { revision, items: [], done: true };
+		default:
+			throw new Error( 'Invalid response format' );
 	}
-
-	if ( res.response !== 'success' ) {
-		return {
-			revision,
-			items: [],
-			done: true,
-		};
-	}
-
-	if ( ! Array.isArray( res.data ) ) {
-		throw new Error( 'Invalid response format' );
-	}
-
-	return {
-		revision,
-		items: res.data,
-		done: res.data.length === 0,
-	};
 }
 
 /**
@@ -88,39 +79,4 @@ export function createRemoteCatalogPort() {
 			return fetchSitesPage( { offset, expectedRevision } );
 		},
 	};
-}
-
-/**
- * Using REST, incrementally load sites and add them to local storage.
- *
- * @author Per Søderlind
- * @param {IndexedDB} db - IndexedDB instance
- * @param {Object} options - Configuration options
- * @param {number} options.offset - Starting offset for fetching sites
- * @param {number} options.maxSites - Maximum number of sites to fetch (0 for unlimited)
- * @param {number} options.delayMs - Delay between requests in milliseconds
- * @returns {Promise<void>}
- */
-export async function loadSites(
-	db,
-	{ offset = 0, maxSites = 1000, delayMs = 1000 } = {}
-) {
-	const increments = Number( pluginAllSitesMenu.loadincrements ) || 100;
-	let currentOffset = offset;
-
-	while ( ! ( maxSites > 0 && currentOffset >= maxSites ) ) {
-		// Add delay between requests to prevent overwhelming the server
-		if ( currentOffset > 0 ) {
-			await delay( delayMs );
-		}
-
-		const page = await fetchSitesPage( { offset: currentOffset } );
-
-		if ( page.done ) {
-			return;
-		}
-
-		await db.save( page.items );
-		currentOffset += increments;
-	}
 }

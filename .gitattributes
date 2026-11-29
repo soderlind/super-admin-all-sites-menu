@@ -13,3 +13,7 @@ package-lock.json export-ignore
 package.json export-ignore
 Gruntfile.js export-ignore
 webpack.config.js export-ignore
+/tests export-ignore
+/vendor export-ignore
+composer.lock export-ignore
+phpunit.xml.dist export-ignore

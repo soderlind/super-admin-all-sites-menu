@@ -2,27 +2,18 @@
  * @jest-environment jsdom
  */
 
-let loadSites;
+let fetchSitesPage;
 let apiFetchMock;
-
-// Shared mock for the IndexedDB wrapper.
-function createDbMock() {
-	return {
-		save: jest.fn().mockResolvedValue( undefined ),
-	};
-}
 
 beforeEach( () => {
 	jest.resetModules();
 
-	// Global expected by the module.
 	global.pluginAllSitesMenu = {
 		nonce: 'test-nonce',
 		restURL: '/wp-json/super-admin-all-sites-menu/v1/sites',
-		loadincrements: 100,
+		revision: 'r-1',
 	};
 
-	// Mock @wordpress/api-fetch before importing the module under test.
 	apiFetchMock = jest.fn();
 	apiFetchMock.use = jest.fn();
 	apiFetchMock.createNonceMiddleware = jest
@@ -34,126 +25,83 @@ beforeEach( () => {
 		default: apiFetchMock,
 	} ) );
 
-	( { loadSites } = require( '../../src/modules/rest' ) );
+	( { fetchSitesPage } = require( '../../src/modules/rest' ) );
 } );
 
 afterEach( () => {
 	delete global.pluginAllSitesMenu;
 } );
 
-describe( 'loadSites', () => {
-	it( 'registers nonce middleware only once across multiple batches', async () => {
-		// Two batches then done.
-		apiFetchMock
-			.mockResolvedValueOnce( {
-				response: 'success',
-				data: [ { id: 1 } ],
-			} )
-			.mockResolvedValueOnce( {
-				response: 'success',
-				data: [],
-			} );
-
-		const db = createDbMock();
-		await loadSites( db, { offset: 0, delayMs: 0 } );
-
-		expect( apiFetchMock.use ).toHaveBeenCalledTimes( 1 );
-	} );
-
-	it( 'stops when API returns empty data array', async () => {
-		apiFetchMock.mockResolvedValueOnce( {
-			response: 'success',
-			data: [],
-		} );
-
-		const db = createDbMock();
-		await loadSites( db, { offset: 0, delayMs: 0 } );
-
-		expect( db.save ).not.toHaveBeenCalled();
-		expect( apiFetchMock ).toHaveBeenCalledTimes( 1 );
-	} );
-
-	it( 'stops when API returns non-success response', async () => {
-		apiFetchMock.mockResolvedValueOnce( {
-			response: 'unobserve',
-			data: '',
-		} );
-
-		const db = createDbMock();
-		await loadSites( db, { offset: 0, delayMs: 0 } );
-
-		expect( db.save ).not.toHaveBeenCalled();
-	} );
-
-	it( 'defaults loadincrements to 100 when value is falsy', async () => {
-		global.pluginAllSitesMenu.loadincrements = 0;
-
-		apiFetchMock
-			.mockResolvedValueOnce( {
-				response: 'success',
-				data: [ { id: 1 } ],
-			} )
-			.mockResolvedValueOnce( {
-				response: 'success',
-				data: [],
-			} );
-
-		const db = createDbMock();
-		await loadSites( db, { offset: 0, delayMs: 0 } );
-
-		// Second call should use offset 100 (the default).
-		expect( apiFetchMock ).toHaveBeenCalledTimes( 2 );
-		expect( apiFetchMock.mock.calls[ 1 ][ 0 ].data.offset ).toBe( 100 );
-	} );
-
-	it( 'saves each batch of data', async () => {
-		const batch1 = [ { id: 1 }, { id: 2 } ];
-		const batch2 = [ { id: 3 } ];
-
-		apiFetchMock
-			.mockResolvedValueOnce( { response: 'success', data: batch1 } )
-			.mockResolvedValueOnce( { response: 'success', data: batch2 } )
-			.mockResolvedValueOnce( { response: 'success', data: [] } );
-
-		const db = createDbMock();
-		await loadSites( db, { offset: 0, delayMs: 0 } );
-
-		expect( db.save ).toHaveBeenCalledTimes( 2 );
-		expect( db.save ).toHaveBeenCalledWith( batch1 );
-		expect( db.save ).toHaveBeenCalledWith( batch2 );
-	} );
-
-	it( 'throws on invalid response format', async () => {
-		apiFetchMock.mockResolvedValueOnce( null );
-
-		const db = createDbMock();
-		await expect(
-			loadSites( db, { offset: 0, delayMs: 0 } )
-		).rejects.toThrow( 'Invalid response format' );
-	} );
-
-	it( 'throws on fetch error', async () => {
-		apiFetchMock.mockRejectedValueOnce( new Error( 'Network failure' ) );
-
-		const db = createDbMock();
-		await expect(
-			loadSites( db, { offset: 0, delayMs: 0 } )
-		).rejects.toThrow( 'Network failure' );
-
-		// The module logs the error before re-throwing.
-		expect( console ).toHaveErrored();
-	} );
-
-	it( 'respects maxSites limit', async () => {
+describe( 'fetchSitesPage', () => {
+	it( 'registers nonce middleware only once across pages', async () => {
 		apiFetchMock.mockResolvedValue( {
 			response: 'success',
 			data: [ { id: 1 } ],
+			revision: 'r-1',
 		} );
 
-		const db = createDbMock();
-		await loadSites( db, { offset: 0, maxSites: 150, delayMs: 0 } );
+		await fetchSitesPage( { offset: 0 } );
+		await fetchSitesPage( { offset: 100 } );
 
-		// With loadincrements=100, it should fetch offset 0 and 100, then stop at 200 >= 150.
-		expect( apiFetchMock ).toHaveBeenCalledTimes( 2 );
+		expect( apiFetchMock.use ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetchMock.mock.calls[ 1 ][ 0 ].data.offset ).toBe( 100 );
+	} );
+
+	it( 'returns items with the server revision', async () => {
+		apiFetchMock.mockResolvedValueOnce( {
+			response: 'success',
+			data: [ { id: 1 } ],
+			revision: 'r-2',
+		} );
+
+		await expect(
+			fetchSitesPage( { offset: 0, expectedRevision: 'r-1' } )
+		).resolves.toEqual( {
+			revision: 'r-2',
+			items: [ { id: 1 } ],
+			done: false,
+		} );
+	} );
+
+	it.each( [ 'done', 'unobserve' ] )(
+		'treats "%s" as the end of the catalog',
+		async ( response ) => {
+			apiFetchMock.mockResolvedValueOnce( {
+				response,
+				data: '',
+				revision: 'r-1',
+			} );
+
+			await expect( fetchSitesPage() ).resolves.toEqual( {
+				revision: 'r-1',
+				items: [],
+				done: true,
+			} );
+		}
+	);
+
+	it.each( [
+		null,
+		{ response: 'success', data: 'x' },
+		{ response: 'nope' },
+	] )( 'throws on invalid response %p', async ( res ) => {
+		apiFetchMock.mockResolvedValueOnce( res );
+
+		await expect( fetchSitesPage() ).rejects.toThrow(
+			'Invalid response format'
+		);
+	} );
+
+	it( 'rethrows REST errors such as an expired revision', async () => {
+		apiFetchMock.mockRejectedValueOnce( {
+			code: 'all_sites_menu_revision_expired',
+			message: 'The sites catalog changed.',
+			data: { status: 409 },
+		} );
+
+		await expect( fetchSitesPage() ).rejects.toMatchObject( {
+			code: 'all_sites_menu_revision_expired',
+		} );
+		expect( console ).toHaveErrored();
 	} );
 } );
