@@ -1,5 +1,5 @@
 === Super Admin All Sites Menu ===
-Stable tag: 1.12.5
+Stable tag: 1.12.6
 Requires at least: 5.6  
 Tested up to: 7.1  
 Requires PHP: 8.0  
@@ -120,6 +120,17 @@ You can use the following filters to override the defaults:
 2. Menu data are stored locally in IndexedDB.
 
 == Changelog ==
+
+= 1.12.6 =
+* Fixed: "Loading.." no longer gets stuck; transient failures retry silently with backoff
+* Fixed: A failed refresh keeps the cached snapshot; hydration retries once on a revision change
+* Fixed: An expired revision returns 409 and the menu asks you to reload instead of looping
+* Fixed: Keyboard access: submenus open on focus, close on blur or Esc, expose aria-expanded, and Tab is no longer trapped; only one submenu is open at a time
+* Fixed: Search re-applies to sites loaded after typing; menu height styles reset below desktop width
+* Fixed: The deactivation hook is registered at file scope (works with WP-CLI)
+* Changed: The REST end-of-list response is now `done`; paging stops after a short page; lazy site count
+* Changed: Removed the legacy `db.js`/`loadSites()` and the unused `data-revision` span
+* Added: PHP test harness (PHPUnit + Brain Monkey)
 
 = 1.12.5 =
 * Changed: Menu links now point to the subsite URL instead of the domain-mapped site (removed the WordPress MU Domain Mapping override)

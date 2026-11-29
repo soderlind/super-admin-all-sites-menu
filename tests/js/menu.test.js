@@ -107,8 +107,16 @@ describe( 'siteMenu', () => {
 			url: 'https://seven.example.com',
 			title: 'Site Seven',
 			submenu: [
-				{ id: 'd', title: 'Dashboard', href: 'https://seven.example.com/wp-admin' },
-				{ id: 'e', title: 'Edit Site', href: 'https://seven.example.com/wp-admin/network/site-info.php?id=7' },
+				{
+					id: 'd',
+					title: 'Dashboard',
+					href: 'https://seven.example.com/wp-admin',
+				},
+				{
+					id: 'e',
+					title: 'Edit Site',
+					href: 'https://seven.example.com/wp-admin/network/site-info.php?id=7',
+				},
 				{ id: 'v', title: 'Visit', href: 'https://seven.example.com/' },
 			],
 		};
@@ -131,7 +139,11 @@ describe( 'siteMenu', () => {
 			url: 'https://example.com',
 			title: 'Site Eight',
 			submenu: [
-				{ id: 'x', title: '<img onerror=alert(1)>', href: 'javascript:void(0)' },
+				{
+					id: 'x',
+					title: '<img onerror=alert(1)>',
+					href: 'javascript:void(0)',
+				},
 			],
 		};
 		const html = siteMenu( site );

@@ -12,7 +12,7 @@
  * Plugin URI: https://github.com/soderlind/super-admin-all-sites-menu
  * GitHub Plugin URI: https://github.com/soderlind/super-admin-all-sites-menu
  * Description: For the super admin, replace WP Admin Bar My Sites menu with an All Sites menu.
- * Version:     1.12.5
+ * Version:     1.12.6
  * Author:      Per Soderlind
  * Network:     true
  * Author URI:  https://soderlind.no
@@ -41,10 +41,57 @@ final class Config {
 }
 
 /**
+ * Catalog revision lifecycle.
+ *
+ * States: absent → minted → absent (invalidated by a site/plugin change, or expired by TTL).
+ * Only page renders may mint; REST requests must peek, so a request never starts a new cycle.
+ */
+final class CatalogRevision {
+	public const TRANSIENT = 'allsitemenurevision';
+
+	public function __construct( private int $ttl = Config::CACHE_EXPIRATION ) {}
+
+	/**
+	 * Return the current revision, minting a new one when absent.
+	 */
+	public function current(): string {
+		return $this->peek() ?? $this->mint();
+	}
+
+	/**
+	 * Return the current revision without minting.
+	 */
+	public function peek(): ?string {
+		$revision = get_site_transient( self::TRANSIENT );
+		return is_string( $revision ) && '' !== $revision ? $revision : null;
+	}
+
+	public function invalidate(): void {
+		self::purge();
+	}
+
+	/**
+	 * Static entry point for the deactivation hook.
+	 */
+	public static function purge(): void {
+		delete_site_transient( self::TRANSIENT );
+	}
+
+	private function mint(): string {
+		// time() alone collides when invalidated and re-minted within the same second.
+		$revision = time() . '-' . bin2hex( random_bytes( 4 ) );
+		set_site_transient( self::TRANSIENT, $revision, $this->ttl );
+		return $revision;
+	}
+}
+
+/**
  * Super Admin All Sites Menu main class
  */
 final class SuperAdminAllSitesMenu {
-	private int $number_of_sites = 0;
+	private ?int $number_of_sites = null;
+
+	private ?CatalogRevision $revision = null;
 
 	public function __construct(
 		private int $load_increments = Config::LOAD_INCREMENTS,
@@ -83,7 +130,6 @@ final class SuperAdminAllSitesMenu {
 	private function register_hooks(): void {
 		add_action( 'admin_bar_init', [ $this, 'action_admin_bar_init' ] );
 		add_action( 'rest_api_init', [ $this, 'action_rest_api_init' ] );
-		register_deactivation_hook( __FILE__, [ $this, 'deactivate' ] );
 
 		// Site changes
 		add_action( 'wp_insert_site', [ $this, 'update_local_storage' ] );
@@ -110,8 +156,6 @@ final class SuperAdminAllSitesMenu {
 			add_action( 'admin_enqueue_scripts', [ $this, 'action_enqueue_scripts' ] );
 			add_action( 'wp_enqueue_scripts', [ $this, 'action_enqueue_scripts' ] );
 		}
-
-		$this->number_of_sites = $this->get_number_of_sites();
 	}
 
 	/**
@@ -256,7 +300,7 @@ final class SuperAdminAllSitesMenu {
 			]
 		);
 
-		if ( $this->number_of_sites > $this->search_threshold ) {
+		if ( $this->display_search() ) {
 			// Add search field.
 			$wp_admin_bar->add_menu(
 				[
@@ -274,15 +318,13 @@ final class SuperAdminAllSitesMenu {
 			);
 		}
 
-		// Add an observable container, used by the IntersectionObserver in src/modules/observe.js.
-		$revision = $this->get_revision();
+		// Add an observable container, used by the load-more controller in src/modules/load-more.js.
 		$wp_admin_bar->add_menu(
 			[
 				'id'     => 'load-more',
 				'parent' => 'my-sites-list',
 				'title'  => __( 'Loading..', 'super-admin-all-sites-menu' ),
 				'meta'   => [
-					'html'     => sprintf( '<span id="load-more-revision" data-revision="%s"></span>', esc_attr( $revision ) ),
 					'class'    => 'load-more hide-if-no-js',
 					'tabindex' => -1,
 				],
@@ -330,9 +372,20 @@ final class SuperAdminAllSitesMenu {
 	 * Get sites.
 	 *
 	 * @param \WP_REST_Request $request The request.
-	 * @return array
+	 * @return array|\WP_Error
 	 */
-	public function get_sites( \WP_REST_Request $request ): array {
+	public function get_sites( \WP_REST_Request $request ): array|\WP_Error {
+
+		// Never mint here: a missing revision means the catalog changed or expired
+		// since the page rendered, so the client must not hydrate against it.
+		$revision = $this->revision()->peek();
+		if ( null === $revision ) {
+			return new \WP_Error(
+				'all_sites_menu_revision_expired',
+				__( 'The sites catalog changed. Reload the page to refresh the menu.', 'super-admin-all-sites-menu' ),
+				[ 'status' => 409 ]
+			);
+		}
 
 		$params = $request->get_params();
 		$offset = ( isset( $params[ 'offset' ] ) ) ? filter_var( wp_unslash( $params[ 'offset' ] ), FILTER_VALIDATE_INT, [ 'default' => 0 ] ) : 0;
@@ -353,8 +406,7 @@ final class SuperAdminAllSitesMenu {
 		// avoiding per-site switch_to_blog() calls from WP_Site::get_details().
 		$site_options = $this->batch_get_site_options( $sites );
 
-		$menu     = [];
-		$revision = $this->get_revision();
+		$menu = [];
 		foreach ( (array) $sites as $site ) {
 
 			$blogid   = $site->blog_id;
@@ -415,17 +467,11 @@ final class SuperAdminAllSitesMenu {
 			];
 		}
 
-		if ( [] !== $menu ) {
-			$response[ 'response' ] = 'success';
-			$response[ 'data' ]     = $menu;
-			$response[ 'revision' ] = $revision;
-		} else {
-			$response[ 'response' ] = 'unobserve';
-			$response[ 'data' ]     = '';
-			$response[ 'revision' ] = $revision;
-		}
-
-		return $response;
+		return [
+			'response' => [] !== $menu ? 'success' : 'done',
+			'data'     => $menu,
+			'revision' => $revision,
+		];
 	}
 
 	/**
@@ -457,8 +503,8 @@ final class SuperAdminAllSitesMenu {
 				'restURL'        => rest_url() . Config::REST_ENDPOINT,
 				'loadincrements' => $this->load_increments,
 				'orderBy'        => $this->order_by,
-				'displaySearch'  => ( $this->number_of_sites > $this->search_threshold ) ? true : false,
-				'revision'       => $this->get_revision(),
+				'displaySearch'  => $this->display_search(),
+				'revision'       => $this->revision()->current(),
 			]
 		);
 
@@ -508,16 +554,7 @@ final class SuperAdminAllSitesMenu {
 	 * @return void
 	 */
 	public function refresh_local_storage(): void {
-		$this->remove_timestamp();
-	}
-
-	/**
-	 * Remove site option when plugin is deactivated.
-	 *
-	 * @return void
-	 */
-	public function deactivate(): void {
-		$this->remove_timestamp();
+		$this->revision()->invalidate();
 	}
 
 	/**
@@ -560,48 +597,29 @@ final class SuperAdminAllSitesMenu {
 	}
 
 	/**
-	 * Get number of sites.
+	 * Whether the search field should be shown. Lazily counts sites once per request.
 	 *
-	 * @return integer
+	 * @return bool
 	 */
-	private function get_number_of_sites(): int {
-		$network_id = get_current_network_id();
+	private function display_search(): bool {
+		$this->number_of_sites ??= (int) \get_sites(
+			[
+				'network_id' => get_current_network_id(),
+				'count'      => true,
+			]
+		);
 
-		$args = [
-			'network_id'    => $network_id,
-			'number'        => 1,
-			'fields'        => 'ids',
-			'no_found_rows' => false,
-		];
-
-		$q = new \WP_Site_Query( $args );
-		return $q->found_sites;
+		return $this->number_of_sites > $this->search_threshold;
 	}
 
-	/**
-	 * Get the timestamp.
-	 *
-	 * @return string
-	 */
-	private function get_revision(): string {
-		$revision = get_site_transient( 'allsitemenurevision' );
-		if ( ! $revision ) {
-			$revision = (string) time();
-			set_site_transient( 'allsitemenurevision', $revision, $this->cache_expiration );
-		}
-		return $revision;
-	}
-
-	/**
-	 * Force a refresh by deleting the timestamp. Also used when plugin is deactivated.
-	 *
-	 * @return void
-	 */
-	private function remove_timestamp(): void {
-		delete_site_transient( 'allsitemenurevision' );
+	private function revision(): CatalogRevision {
+		return $this->revision ??= new CatalogRevision( (int) $this->cache_expiration );
 	}
 
 }
+
+// Registered at file scope so it also fires for WP-CLI and non-super-admin contexts.
+register_deactivation_hook( __FILE__, [ CatalogRevision::class, 'purge' ] );
 
 add_action( 'plugins_loaded', function () {
 	// Initialize plugin

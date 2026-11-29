@@ -156,25 +156,32 @@ Try it in [WordPress Playground](https://playground.wordpress.net/?blueprint-url
 ```
 PHP (server)                        JS (browser)
 ─────────────                       ────────────
-get_revision() ──inline_script──▶   pluginAllSitesMenu.revision
+CatalogRevision::current() ──inline_script──▶ pluginAllSitesMenu.revision
                                    │
                         Compare with snapshot metadata revision
                                    │
                         ┌──────────┴──────────┐
                         │ mismatch            │ match
                         ▼                     ▼
-                    Clear DB              Use cached snapshot
-                        │                     │
-                        ▼                     │
-                REST /sites?offset=0          │
+                REST /sites?offset=0      Use cached snapshot
                 REST /sites?offset=100        │
-                …(batched)                    │
+                …(until a short/empty page)   │
                         │                     │
                         ▼                     ▼
-                    Store in IndexedDB ──▶ Render menu
+          Swap snapshot in IndexedDB ──▶ Render menu
 ```
 
-The PHP revision acts as an opaque cache version. It is bumped whenever a site is added/deleted, a blog name changes, or a monitored plugin is (de)activated. On the client side, a mismatch triggers a full re-fetch; a match means the cached snapshot is used as-is.
+The PHP revision acts as an opaque cache version. It is invalidated whenever a site is added/deleted, a blog name changes, or a monitored plugin is (de)activated, and a new one is minted on the next page render. On the client side, a mismatch triggers a full re-fetch; a match means the cached snapshot is used as-is.
+
+Each runtime piece is a small explicit state machine:
+
+| Piece | States | Notes |
+| --- | --- | --- |
+| `CatalogRevision` (PHP) | absent → minted → absent | Only page renders mint. A REST request without a revision returns `409 all_sites_menu_revision_expired`. |
+| Catalog boot (`catalog.js`) | idle → booting → ready \| failed | Keeps the old snapshot until the new one is complete, retries once if the revision changes mid-hydration, and falls back to the stale snapshot when the network fails (never for an expired revision). |
+| Load more (`load-more.js`) | waiting → loading → rendered / cooldown / failed | Transient failures enter a cooldown (trigger unobserved) and retry silently with capped exponential backoff while the menu is open; an expired revision (409) is terminal and asks for a reload. |
+| Submenu (`refresh.js`) | closed ↔ open (one at a time) | Opens on hover or focus, closes on leave (unless keyboard-focused), blur or <kbd>Esc</kbd>; keeps `aria-expanded` in sync. |
+| Search (`search.js`) | all ↔ filtered | The active filter is re-applied when new sites are inserted. |
 
 <details>
 <summary>IndexedDB storage</summary>
@@ -193,7 +200,9 @@ npm install
 npm run build
 
 # Run tests
-npm test
+npm test        # JS (Jest)
+composer install
+composer test   # PHP (PHPUnit + Brain Monkey)
 
 # Format source
 npm run format
@@ -214,3 +223,19 @@ See [CHANGELOG.md](CHANGELOG.md).
 Copyright 2021 Per Soderlind. Licensed under the [GNU General Public License v2 or later](LICENSE).
 
 You should have received a copy of the GNU Lesser General Public License along with the Extension. If not, see http://www.gnu.org/licenses/.
+
+## AI contribution attribution
+
+When AI tools contribute to development, add an `Assisted-by` tag to the commit message:
+
+```
+Assisted-by: AGENT_NAME:MODEL_VERSION [TOOL1] [TOOL2]
+```
+
+- `AGENT_NAME` – the AI tool or framework
+- `MODEL_VERSION` – the specific model version used
+- `[TOOL1] [TOOL2]` – optional specialised analysis tools (for example coccinelle, sparse, smatch, clang-tidy)
+
+Basic development tools (git, gcc, make, editors) should not be listed.
+
+Example: `Assisted-by: Claude:claude-3-opus coccinelle sparse`

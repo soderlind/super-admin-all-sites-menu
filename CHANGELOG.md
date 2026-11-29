@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+### 1.12.6
+
+#### Fixed
+
+- "Loading.." no longer gets stuck: failed loads retry silently with backoff, and a failed initial boot no longer blocks the menu
+- A failed refresh keeps the previous cached snapshot instead of leaving the menu empty
+- Hydration retries once when the catalog revision changes mid-load
+- Revisions are unique even when invalidated and re-minted within the same second
+- REST requests no longer mint a new revision; a missing revision returns `409 all_sites_menu_revision_expired`, and the menu shows "reload the page" instead of retrying or serving a stale snapshot
+- Only one site submenu is open at a time, and a mouse-clicked item closes when the pointer leaves
+- The search filter is re-applied to sites loaded after typing
+- Keyboard: Tab is no longer trapped; submenus open on focus, close on blur or Escape, and expose `aria-expanded`
+- Menu height overrides are cleared when the viewport drops below desktop width
+- The deactivation hook is registered at file scope, so the revision is also cleared for WP-CLI deactivation
+
+#### Changed
+
+- The REST "end of list" response is now `done` (the client still accepts the legacy `unobserve`)
+- Paging stops after a short page, saving one empty request
+- The site count for the search threshold is computed lazily with a single count query
+- Removed the unused `data-revision` span, the legacy `IndexedDB` class (`db.js`) and `loadSites()`
+
+#### Added
+
+- PHP test harness (PHPUnit + Brain Monkey): `composer test`
+
 ### 1.12.5
 
 #### Changed

@@ -51,25 +51,21 @@ export function addSearch() {
 		} );
 	};
 
+	// Filter state: an empty term means every item is visible.
+	let term = '';
 	let searchIndex = createSearchIndex();
 
-	// Perform search with improved filtering
-	const performSearch = debounce( ( searchTerm ) => {
-		const filter = searchTerm.toLowerCase().trim();
-
-		// Show all items if search is empty
-		if ( ! filter ) {
-			searchIndex.forEach( ( { element } ) => {
-				element.style.display = '';
-			} );
-			return;
-		}
-
-		// Filter items by name or URL
+	const applyFilter = () => {
 		searchIndex.forEach( ( { element, text, url } ) => {
-			const match = text.includes( filter ) || url.includes( filter );
+			const match =
+				! term || text.includes( term ) || url.includes( term );
 			element.style.display = match ? '' : 'none';
 		} );
+	};
+
+	const performSearch = debounce( ( searchTerm ) => {
+		term = searchTerm.toLowerCase().trim();
+		applyFilter();
 	}, 150 );
 
 	// Add input event listener (catches all input changes)
@@ -78,9 +74,12 @@ export function addSearch() {
 		performSearch( e.target.value );
 	} );
 
-	// Re-index when new sites are loaded
+	// Re-index when new sites are loaded, keeping the active filter applied.
 	const observer = new MutationObserver( () => {
 		searchIndex = createSearchIndex();
+		if ( term ) {
+			applyFilter();
+		}
 	} );
 
 	observer.observe( sitesContainer, {

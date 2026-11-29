@@ -89,7 +89,7 @@ export function siteMenu( site ) {
 				<li id="wp-admin-bar-${ id }" class="menupop" data-url="${ escapeAttr(
 					site.url || ''
 				) }">
-				<a class="ab-item" aria-haspopup="true" href="${ admin }/"><span class="wp-admin-bar-arrow" aria-hidden="true"></span>
+				<a class="ab-item" aria-haspopup="true" aria-expanded="false" href="${ admin }/"><span class="wp-admin-bar-arrow" aria-hidden="true"></span>
 					${ site.title }
 				</a>
 				<div class="ab-sub-wrapper">
